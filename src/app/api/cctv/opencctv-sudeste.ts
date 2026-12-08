@@ -33,7 +33,7 @@ interface OpenCctvCamera {
   source: string;
 }
 
-function parseOpenCctvPage(html: string, stateName: string): OpenCctvCamera[] {
+export function parseOpenCctvPage(html: string, stateName: string): OpenCctvCamera[] {
   const cameras: OpenCctvCamera[] = [];
 
   // Extract all JSON-LD scripts
