@@ -1,5 +1,5 @@
-import type { CctvCamera } from './types';
 import { describe, expect, it } from 'vitest';
+import type { CctvCamera } from './types';
 import { fetchBrazilCameras, mapBrazilCamera } from './brazil';
 
 const row = (extra: Partial<CctvCamera> = {}): CctvCamera => ({
@@ -47,10 +47,15 @@ describe('CET-SP Brazil cameras', () => {
     expect(mapBrazilCamera(row({ feed_url: '' }))).toBeNull();
   });
 
-  it('fetches all eight São Paulo cameras', async () => {
+  it('fetches verified São Paulo cameras with CET-SP snapshots', async () => {
     const cameras = await fetchBrazilCameras();
-    expect(cameras).toHaveLength(8);
+    // At least the 8 cross-checked cameras must be present.
+    expect(cameras.length).toBeGreaterThanOrEqual(8);
     expect(cameras.every((c) => c.country === 'BR')).toBe(true);
     expect(cameras.every((c) => c.source === 'CET-SP')).toBe(true);
+    expect(cameras.every((c) => c.stream_type === 'jpg')).toBe(true);
+    expect(
+      cameras.every((c) => c.feed_url!.startsWith('https://cameras.cetsp.com.br/Cams/')),
+    ).toBe(true);
   });
 });
