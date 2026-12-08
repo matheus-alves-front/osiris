@@ -170,12 +170,77 @@ export function CameraCard({ camera, onClose, onLocate, fullscreen, onFullscreen
       return;
     }
 
-    if (streamType === 'mjpeg' && camera.stream_url) {
-      setLoading(false);
+    if (streamType === 'webrtc' && camera.stream_url) {
+      if (videoRef.current) {
+        let pc: RTCPeerConnection | null = null;
+        let cancelled = false;
+
+        const setupWebRTC = async () => {
+          try {
+            pc = new RTCPeerConnection({
+              iceServers: [],
+            });
+
+            // Add transceiver for receive-only video
+            pc.addTransceiver('video', { direction: 'recvonly' });
+
+            // Create offer
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+
+            // Send WHEP POST request to the signaling server
+            const response = await fetch(camera.stream_url!, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/sdp',
+                'Accept': 'application/sdp',
+              },
+              body: offer.sdp,
+            });
+
+            if (!response.ok) {
+              throw new Error(`WHEP request failed: ${response.status}`);
+            }
+
+            const answerSdp = await response.text();
+            await pc.setRemoteDescription({
+              type: 'answer',
+              sdp: answerSdp,
+            });
+
+            // Attach media stream to video element
+            pc.ontrack = (event) => {
+              if (!cancelled && videoRef.current) {
+                videoRef.current.srcObject = event.streams[0];
+                videoRef.current.play().catch(() => {});
+                setLoading(false);
+              }
+            };
+
+            // Handle connection state changes
+            pc.onconnectionstatechange = () => {
+              if (pc?.connectionState === 'failed' || pc?.connectionState === 'disconnected') {
+                if (!cancelled) setError(true);
+              }
+            };
+
+          } catch (err) {
+            console.warn('[OSIRIS] WebRTC viewer setup failed:', err);
+            if (!cancelled) setError(true);
+          }
+        };
+
+        setupWebRTC();
+
+        return () => {
+          cancelled = true;
+          pc?.close();
+        };
+      }
       return;
     }
 
-    if ((streamType === 'iframe' || streamType === 'mp4') && streamUrl) {
+    if (streamType === 'mjpeg' && camera.stream_url) {
       setLoading(false);
       return;
     }

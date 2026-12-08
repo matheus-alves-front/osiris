@@ -108,18 +108,18 @@ function ImageMedia({ cam: camera, onReady, onFail }: MediaProps) {
 }
 
 /**
- * MP4 clips and HLS streams.
+ * MP4 clips, HLS streams, and WebRTC streams.
  *
  * Muted and inline, which is what browsers require before they will autoplay
  * anything without a gesture. hls.js is imported only when an HLS tile is
  * actually on screen: it is a decoder, and the overwhelming majority of tiles
- * never need it.
+ * never need it. WebRTC requires a WHEP client to establish the connection.
  */
 function VideoMedia({ cam: camera, onReady, onFail }: MediaProps) {
   const { kind, url } = camera.media;
   const ref = useRef<HTMLVideoElement>(null);
   /* MP4 clips are a few seconds long and loop, so they go stale; re-pointing
-     the element is what refreshes them. HLS is already live and returns 0. */
+     the element is what refreshes them. HLS and WebRTC are already live and return 0. */
   const [cacheBust, setCacheBust] = useState(0);
   const every = refreshInterval(kind);
 
@@ -137,6 +137,76 @@ function VideoMedia({ cam: camera, onReady, onFail }: MediaProps) {
       el.src = cacheBust ? freshen(url) : url;
       el.play().catch(() => { /* autoplay refused: the frame still shows */ });
       return;
+    }
+
+    if (kind === 'webrtc') {
+      /* WebRTC via WHEP: establish connection to the signaling server.
+         The URL is the WHEP endpoint (e.g., https://appcor.cor-rio.work/api/camera/player?camera=xxx).
+         We use the native WebRTC API with a WHEP offer/answer exchange. */
+      let cancelled = false;
+      let pc: RTCPeerConnection | null = null;
+
+      const setupWebRTC = async () => {
+        try {
+          pc = new RTCPeerConnection({
+            iceServers: [],
+          });
+
+          // Add transceiver for receive-only video
+          pc.addTransceiver('video', { direction: 'recvonly' });
+
+          // Create offer
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+
+          // Send WHEP POST request to the signaling server
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/sdp',
+              'Accept': 'application/sdp',
+            },
+            body: offer.sdp,
+          });
+
+          if (!response.ok) {
+            throw new Error(`WHEP request failed: ${response.status}`);
+          }
+
+          const answerSdp = await response.text();
+          await pc.setRemoteDescription({
+            type: 'answer',
+            sdp: answerSdp,
+          });
+
+          // Attach media stream to video element
+          pc.ontrack = (event) => {
+            if (!cancelled && ref.current) {
+              ref.current.srcObject = event.streams[0];
+              ref.current.play().catch(() => {});
+              onReady();
+            }
+          };
+
+          // Handle connection state changes
+          pc.onconnectionstatechange = () => {
+            if (pc?.connectionState === 'failed' || pc?.connectionState === 'disconnected') {
+              if (!cancelled) onFail();
+            }
+          };
+
+        } catch (err) {
+          console.warn('[OSIRIS] WebRTC tile setup failed:', err);
+          if (!cancelled) onFail();
+        }
+      };
+
+      setupWebRTC();
+
+      return () => {
+        cancelled = true;
+        pc?.close();
+      };
     }
 
     /* HLS: the decoder first, native playback only as the fallback — the same

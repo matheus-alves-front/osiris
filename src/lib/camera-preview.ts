@@ -9,7 +9,7 @@
  * Kept out of the component so the rules are testable without a map.
  */
 
-export type PreviewKind = 'jpg' | 'mjpeg' | 'mp4' | 'hls';
+export type PreviewKind = 'jpg' | 'mjpeg' | 'mp4' | 'hls' | 'webrtc';
 
 /** Fields of a camera record this module reads. */
 export interface PreviewSource {
@@ -19,7 +19,7 @@ export interface PreviewSource {
 }
 
 /** Kinds that need a `<video>` rather than an `<img>`. */
-export const VIDEO_KINDS: ReadonlySet<PreviewKind> = new Set<PreviewKind>(['mp4', 'hls']);
+export const VIDEO_KINDS: ReadonlySet<PreviewKind> = new Set<PreviewKind>(['mp4', 'hls', 'webrtc']);
 
 /**
  * The URL a tile should render, and how.
@@ -34,7 +34,7 @@ export function previewMedia(cam: PreviewSource): { kind: PreviewKind; url: stri
      uses. */
   const declared = (cam.stream_type ?? 'jpg').toLowerCase();
 
-  if (declared === 'mp4' || declared === 'hls') {
+  if (declared === 'mp4' || declared === 'hls' || declared === 'webrtc') {
     const url = cam.stream_url?.trim();
     return url ? { kind: declared, url } : null;
   }
@@ -73,5 +73,6 @@ export function freshen(url: string): string {
 export function refreshInterval(kind: PreviewKind): number {
   if (kind === 'jpg') return 15000;
   if (kind === 'mp4') return 60000;
+  // hls, mjpeg, webrtc are continuous streams
   return 0;
 }
