@@ -119,6 +119,7 @@ import {
   fetchAfricaLiveCameras,
   fetchEuropeLiveCameras,
 } from './world-live';
+import { fetchBrazilCameras } from './brazil';
 import {
   fetchNlPublicWebcams,
   fetchEuropePublicWebcams,
@@ -594,6 +595,8 @@ const RAW_REGION_FETCHERS: Record<string, RegionFetcher> = {
   'latam-live': fetchLatamLiveCameras,
   'africa-live': fetchAfricaLiveCameras,
   'europe-live': fetchEuropeLiveCameras,
+  /* Brazil: CET-SP traffic cameras in the city of São Paulo. */
+  'brazil': fetchBrazilCameras,
   /* Webcams their operators broadcast publicly. Registered here
      only — fetchEuropeCameras must not call these too, or every one of them
      lands on the map twice (GET concatenates regions without deduping on id). */
