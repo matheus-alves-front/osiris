@@ -27,6 +27,30 @@ const TILESET = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const FONTSTACK = /^[A-Za-z0-9 ,-]{1,1500}$/;
 const SPRITE = /^sprite(@2x)?\.(json|png)$/;
 
+/**
+ * Fallback basemap para desenvolvimento local: tiles raster públicos do
+ * OpenStreetMap. Usado quando BASEMAP_URL/BASEMAP_TILESET não estão
+ * configurados (não há servidor Martin privado). O mapa fica funcional em
+ * localhost sem dependência externa além dos tiles OSM.
+ */
+const OSM_STYLE = {
+  version: 8,
+  name: 'OSIRIS Local (OSM fallback)',
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    { id: 'background', type: 'background', paint: { 'background-color': '#0e0e0e' } },
+    { id: 'osm', type: 'raster', source: 'osm', paint: { 'raster-opacity': 1 } },
+  ],
+};
+
 /** This site's address as visitors see it. Only Host is read: Cloudflare sets it, and a forwarded header could be forged into the cached style. */
 function publicOrigin(req: Request): string {
   const host = req.headers.get('host') ?? '';
@@ -93,11 +117,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   const configured = !!server && /^https?:\/\//.test(server) && TILESET.test(tileset);
 
   if (!configured) {
-    return NextResponse.json(
-      { error: 'No tile server is set up: set BASEMAP_URL and BASEMAP_TILESET (see .env.example).' },
-      { status: 503, headers: { 'Cache-Control': 'no-store' } },
-    );
+    // Desenvolvimento local: serve um estilo raster OSM direto dos tiles
+    // públicos do OpenStreetMap, para o mapa funcionar sem servidor Martin.
+    if (path.length === 1 && path[0] === 'style') {
+      return new NextResponse(JSON.stringify(OSM_STYLE), {
+        headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
+      });
+    }
+    return new NextResponse(null, { status: 404, headers: { 'Cache-Control': SHORT } });
   }
+
   if (path.length === 1 && path[0] === 'style') {
     return new NextResponse(styleFor(publicOrigin(req), tileset, await tilesetMaxzoom(server, tileset)), {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300, s-maxage=3600' },
