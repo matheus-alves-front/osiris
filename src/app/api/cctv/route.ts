@@ -4,6 +4,7 @@ import { fetchDerSpCamerasCached } from './der-sp';
 import { fetchCetRioCamerasCached } from './cet-rio';
 import { fetchBeloHorizonteCamerasCached } from './belohorizonte';
 import { fetchVitoriaCamerasCached } from './vitoria';
+import { fetchOpencctvSudesteCamerasCached } from './opencctv-sudeste';
 import type { CctvCamera } from './types';
 
 /**
@@ -38,6 +39,11 @@ async function fetchVitoriaCamerasRegional(): Promise<CctvCamera[]> {
   return fetchVitoriaCamerasCached();
 }
 
+// ── Sudeste: OpenCCTV aggregator for all Southeast states ──
+async function fetchOpencctvSudesteCamerasRegional(): Promise<CctvCamera[]> {
+  return fetchOpencctvSudesteCamerasCached();
+}
+
 // ═══ REGION MAPPING ═══
 
 const RAW_REGION_FETCHERS: Record<string, () => Promise<CctvCamera[]>> = {
@@ -46,6 +52,7 @@ const RAW_REGION_FETCHERS: Record<string, () => Promise<CctvCamera[]>> = {
   'cet-rio': fetchCetRioCamerasRegional,
   'belohorizonte': fetchBeloHorizonteCamerasRegional,
   'vitoria': fetchVitoriaCamerasRegional,
+  'opencctv-sudeste': fetchOpencctvSudesteCamerasRegional,
 };
 
 const REGION_FETCHERS: Record<string, () => Promise<CctvCamera[]>> = Object.fromEntries(
@@ -116,11 +123,12 @@ export async function GET(request: Request): Promise<Response> {
   const cetRioCount = allCameras.filter(c => c.source === 'CET-Rio').length;
   const belohorizonteCount = allCameras.filter(c => c.source === 'OpenCCTV Belo Horizonte').length;
   const vitoriaCount = allCameras.filter(c => c.source === 'OpenCCTV Vitória').length;
+  const opencctvSudesteCount = allCameras.filter(c => c.source.startsWith('OpenCCTV')).length - belohorizonteCount - vitoriaCount;
 
   return NextResponse.json({
     cameras: allCameras,
     total: allCameras.length,
-    sources: { 'CET-SP': cetSpCount, 'DER-SP': derSpCount, 'CET-Rio': cetRioCount, 'OpenCCTV Belo Horizonte': belohorizonteCount, 'OpenCCTV Vitória': vitoriaCount },
+    sources: { 'CET-SP': cetSpCount, 'DER-SP': derSpCount, 'CET-Rio': cetRioCount, 'OpenCCTV Belo Horizonte': belohorizonteCount, 'OpenCCTV Vitória': vitoriaCount, 'OpenCCTV Sudeste': opencctvSudesteCount },
     regions: ALL_REGIONS(),
   });
 }
